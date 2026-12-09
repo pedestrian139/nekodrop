@@ -1,0 +1,17 @@
+[package]
+name = "nd-core"
+description = "Shared pieces of every NekoDrop Turbo protocol: safe names, storing, logging, events."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex.workspace = true
+unicode-normalization.workspace = true
+serde_json.workspace = true
+log.workspace = true
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

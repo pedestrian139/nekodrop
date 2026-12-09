@@ -1,0 +1,42 @@
+[package]
+name = "nd-radio-realtek"
+description = "NekoDrop Turbo: Realtek user-mode radios (RTL8852BE/CE via the Kestrel HAL, RTL8922AE via rtw89) over the winawdl register proxy."
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+name = "nd_radio_realtek"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nekodrop-radio-rtl"
+path = "src/bin/nekodrop-radio-rtl.rs"
+
+[[bin]]
+name = "nekodrop-radio-rtw89"
+path = "src/bin/nekodrop-radio-rtw89.rs"
+
+[dependencies]
+
+[build-dependencies]
+cc = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_System_Console",
+    "Win32_System_SystemInformation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Media",
+] }

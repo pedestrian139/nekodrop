@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! Pure-Rust Explorer `IExplorerCommand` COM DLL (`CLSID {79AAAA41-782F-4AF2-B937-4A587C77FABE}`).
+//! Full Win32 Explorer `IExplorerCommand` COM DLL (`CLSID {79AAAA41-782F-4AF2-B937-4A587C77FABE}`).
 
 pub const CLSID_STR: &str = "{79AAAA41-782F-4AF2-B937-4A587C77FABE}";
 pub const PROGID_VERB: &str = "0000nekodropSend";
@@ -53,23 +53,251 @@ pub fn localized_menu_label(lang_tag: &str) -> &'static str {
 
 #[cfg(windows)]
 mod win_com {
-    use super::CLSID_STR;
+    use super::{localized_menu_label, quote_cli_arg, CLSID_STR};
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicI32, Ordering};
-    use windows::core::{GUID, HRESULT};
-    use windows::Win32::Foundation::{CLASS_E_CLASSNOTAVAILABLE, E_NOINTERFACE, HMODULE, MAX_PATH, S_FALSE, S_OK};
+    use windows::core::{GUID, HRESULT, PWSTR};
+    use windows::Win32::Foundation::{
+        CLASS_E_CLASSNOTAVAILABLE, E_NOINTERFACE, E_NOTIMPL, E_POINTER, HMODULE, MAX_PATH, S_FALSE,
+        S_OK,
+    };
+    use windows::Win32::System::Com::{CoTaskMemAlloc, CoTaskMemFree};
     use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-        KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ,
+        RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW, RegSetValueExW, HKEY,
+        HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ,
     };
+    use windows::Win32::UI::Shell::{IShellItemArray, SIGDN_FILESYSPATH};
 
     const CLSID_NEKO_SEND: GUID = GUID::from_u128(0x79aaaa41_782f_4af2_b937_4a587c77fabe);
     const IID_IUNKNOWN: GUID = GUID::from_u128(0x00000000_0000_0000_c000_000000000046);
     const IID_ICLASS_FACTORY: GUID = GUID::from_u128(0x00000001_0000_0000_c000_000000000046);
+    // IExplorerCommand {a08ce4d0-fa25-44ab-b57c-c7b1c323e0b9}
+    const IID_IEXPLORER_COMMAND: GUID = GUID::from_u128(0xa08ce4d0_fa25_44ab_b57c_c7b1c323e0b9);
 
     static DLL_REFS: AtomicI32 = AtomicI32::new(0);
     static mut MODULE_HANDLE: HMODULE = HMODULE(std::ptr::null_mut());
+
+    unsafe fn module_dir() -> String {
+        let mut buf = [0u16; MAX_PATH as usize];
+        let n = GetModuleFileNameW(MODULE_HANDLE, &mut buf);
+        let s = String::from_utf16_lossy(&buf[..n as usize]);
+        match s.rfind('\\') {
+            Some(pos) => s[..pos].to_string(),
+            None => ".".into(),
+        }
+    }
+
+    unsafe fn alloc_cotask_wstr(s: &str) -> PWSTR {
+        let wide: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
+        let bytes = wide.len() * 2;
+        let ptr = CoTaskMemAlloc(bytes) as *mut u16;
+        if !ptr.is_null() {
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+        }
+        PWSTR(ptr)
+    }
+
+    unsafe fn read_title_string() -> String {
+        let mut buf = [0u16; 96];
+        let mut sz = (buf.len() * 2) as u32;
+        let subkey: Vec<u16> = "Software\\nekodrop\0".encode_utf16().collect();
+        let val_name: Vec<u16> = "SendMenuTitle\0".encode_utf16().collect();
+        if RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows::core::PCWSTR(subkey.as_ptr()),
+            windows::core::PCWSTR(val_name.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut c_void),
+            Some(&mut sz),
+        )
+        .is_ok()
+        {
+            let s = String::from_utf16_lossy(&buf[..(sz as usize / 2).saturating_sub(1)]);
+            if !s.is_empty() {
+                return s;
+            }
+        }
+        let lang_name: Vec<u16> = "Language\0".encode_utf16().collect();
+        let mut lbuf = [0u16; 16];
+        let mut lsz = (lbuf.len() * 2) as u32;
+        if RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows::core::PCWSTR(subkey.as_ptr()),
+            windows::core::PCWSTR(lang_name.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(lbuf.as_mut_ptr() as *mut c_void),
+            Some(&mut lsz),
+        )
+        .is_ok()
+        {
+            let tag = String::from_utf16_lossy(&lbuf[..(lsz as usize / 2).saturating_sub(1)]);
+            if !tag.is_empty() {
+                return localized_menu_label(&tag).to_string();
+            }
+        }
+        localized_menu_label("zh").to_string()
+    }
+
+    #[repr(C)]
+    struct ExplorerCommandVtbl {
+        query_interface: unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
+        add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
+        release: unsafe extern "system" fn(*mut c_void) -> u32,
+        get_title: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut PWSTR) -> HRESULT,
+        get_icon: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut PWSTR) -> HRESULT,
+        get_tooltip: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut PWSTR) -> HRESULT,
+        get_canonical_name: unsafe extern "system" fn(*mut c_void, *mut GUID) -> HRESULT,
+        get_state: unsafe extern "system" fn(*mut c_void, *mut c_void, i32, *mut u32) -> HRESULT,
+        invoke: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void) -> HRESULT,
+        get_flags: unsafe extern "system" fn(*mut c_void, *mut u32) -> HRESULT,
+        enum_sub_commands: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> HRESULT,
+    }
+
+    #[repr(C)]
+    struct NekoExplorerCommand {
+        vtbl: *const ExplorerCommandVtbl,
+        refs: AtomicI32,
+    }
+
+    static CMD_VTBL: ExplorerCommandVtbl = ExplorerCommandVtbl {
+        query_interface: cmd_qi,
+        add_ref: cmd_add_ref,
+        release: cmd_release,
+        get_title: cmd_get_title,
+        get_icon: cmd_get_icon,
+        get_tooltip: cmd_get_tooltip,
+        get_canonical_name: cmd_get_canonical,
+        get_state: cmd_get_state,
+        invoke: cmd_invoke,
+        get_flags: cmd_get_flags,
+        enum_sub_commands: cmd_enum_sub,
+    };
+
+    unsafe extern "system" fn cmd_qi(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+        if out.is_null() || iid.is_null() {
+            return E_POINTER;
+        }
+        let g = *iid;
+        if g == IID_IUNKNOWN || g == IID_IEXPLORER_COMMAND {
+            *out = this;
+            cmd_add_ref(this);
+            S_OK
+        } else {
+            *out = std::ptr::null_mut();
+            E_NOINTERFACE
+        }
+    }
+
+    unsafe extern "system" fn cmd_add_ref(this: *mut c_void) -> u32 {
+        let o = &*(this as *const NekoExplorerCommand);
+        o.refs.fetch_add(1, Ordering::Relaxed) as u32 + 1
+    }
+
+    unsafe extern "system" fn cmd_release(this: *mut c_void) -> u32 {
+        let o = &*(this as *const NekoExplorerCommand);
+        let prev = o.refs.fetch_sub(1, Ordering::Release);
+        if prev == 1 {
+            drop(Box::from_raw(this as *mut NekoExplorerCommand));
+            DLL_REFS.fetch_sub(1, Ordering::Release);
+        }
+        (prev - 1) as u32
+    }
+
+    unsafe extern "system" fn cmd_get_title(_: *mut c_void, _: *mut c_void, name: *mut PWSTR) -> HRESULT {
+        if name.is_null() {
+            return E_POINTER;
+        }
+        *name = alloc_cotask_wstr(&read_title_string());
+        S_OK
+    }
+
+    unsafe extern "system" fn cmd_get_icon(_: *mut c_void, _: *mut c_void, icon: *mut PWSTR) -> HRESULT {
+        if icon.is_null() {
+            return E_POINTER;
+        }
+        let exe = format!("{}\\nekodrop.exe,0", module_dir());
+        *icon = alloc_cotask_wstr(&exe);
+        S_OK
+    }
+
+    unsafe extern "system" fn cmd_get_tooltip(_: *mut c_void, _: *mut c_void, tip: *mut PWSTR) -> HRESULT {
+        if !tip.is_null() {
+            *tip = PWSTR::null();
+        }
+        E_NOTIMPL
+    }
+
+    unsafe extern "system" fn cmd_get_canonical(_: *mut c_void, guid: *mut GUID) -> HRESULT {
+        if guid.is_null() {
+            return E_POINTER;
+        }
+        *guid = CLSID_NEKO_SEND;
+        S_OK
+    }
+
+    unsafe extern "system" fn cmd_get_state(_: *mut c_void, items: *mut c_void, _: i32, state: *mut u32) -> HRESULT {
+        if state.is_null() {
+            return E_POINTER;
+        }
+        if items.is_null() {
+            *state = 2; // ECS_HIDDEN
+        } else {
+            *state = 0; // ECS_ENABLED
+        }
+        S_OK
+    }
+
+    unsafe extern "system" fn cmd_invoke(_: *mut c_void, items: *mut c_void, _: *mut c_void) -> HRESULT {
+        if items.is_null() {
+            return S_OK;
+        }
+        let mut paths = Vec::new();
+        // Borrow IShellItemArray without decrementing refcount (Borrowed::from_raw keeps ref intact).
+        let arr: &IShellItemArray = &*(&items as *const *mut c_void as *const IShellItemArray);
+        if let Ok(cnt) = arr.GetCount() {
+            for i in 0..cnt {
+                if let Ok(item) = arr.GetItemAt(i) {
+                    if let Ok(p) = item.GetDisplayName(SIGDN_FILESYSPATH) {
+                        if let Ok(s) = p.to_string() {
+                            if !s.is_empty() {
+                                paths.push(s);
+                            }
+                        }
+                        CoTaskMemFree(Some(p.0 as *const c_void));
+                    }
+                }
+            }
+        }
+        if !paths.is_empty() {
+            let exe = format!("{}\\nekodrop.exe", module_dir());
+            let mut cmd = std::process::Command::new(exe);
+            cmd.arg("--send");
+            for p in &paths {
+                let _ = quote_cli_arg(p);
+                cmd.arg(p);
+            }
+            let _ = cmd.spawn();
+        }
+        S_OK
+    }
+
+    unsafe extern "system" fn cmd_get_flags(_: *mut c_void, flags: *mut u32) -> HRESULT {
+        if flags.is_null() {
+            return E_POINTER;
+        }
+        *flags = 0;
+        S_OK
+    }
+
+    unsafe extern "system" fn cmd_enum_sub(_: *mut c_void, out: *mut *mut c_void) -> HRESULT {
+        if !out.is_null() {
+            *out = std::ptr::null_mut();
+        }
+        E_NOTIMPL
+    }
 
     #[repr(C)]
     struct ClassFactoryVtbl {
@@ -96,7 +324,7 @@ mod win_com {
 
     unsafe extern "system" fn cf_qi(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
         if out.is_null() || iid.is_null() {
-            return windows::Win32::Foundation::E_POINTER;
+            return E_POINTER;
         }
         let g = *iid;
         if g == IID_IUNKNOWN || g == IID_ICLASS_FACTORY {
@@ -126,14 +354,21 @@ mod win_com {
 
     unsafe extern "system" fn cf_create_instance(
         _this: *mut c_void,
-        _outer: *mut c_void,
-        _iid: *const GUID,
+        outer: *mut c_void,
+        iid: *const GUID,
         out: *mut *mut c_void,
     ) -> HRESULT {
-        if !out.is_null() {
-            *out = std::ptr::null_mut();
+        if !outer.is_null() {
+            return windows::Win32::Foundation::CLASS_E_NOAGGREGATION;
         }
-        E_NOINTERFACE
+        DLL_REFS.fetch_add(1, Ordering::Relaxed);
+        let obj = Box::into_raw(Box::new(NekoExplorerCommand {
+            vtbl: &CMD_VTBL,
+            refs: AtomicI32::new(1),
+        }));
+        let hr = cmd_qi(obj as *mut c_void, iid, out);
+        cmd_release(obj as *mut c_void);
+        hr
     }
 
     unsafe extern "system" fn cf_lock_server(_this: *mut c_void, lock: i32) -> HRESULT {
@@ -169,7 +404,7 @@ mod win_com {
         ppv: *mut *mut c_void,
     ) -> HRESULT {
         if rclsid.is_null() || ppv.is_null() {
-            return windows::Win32::Foundation::E_POINTER;
+            return E_POINTER;
         }
         if *rclsid != CLSID_NEKO_SEND {
             *ppv = std::ptr::null_mut();
@@ -210,6 +445,10 @@ mod win_com {
             let val: Vec<u16> = format!("{dll_path}\0").encode_utf16().collect();
             let bytes = std::slice::from_raw_parts(val.as_ptr() as *const u8, val.len() * 2);
             let _ = RegSetValueExW(hkey, None, 0, REG_SZ, Some(bytes));
+            let tm_name: Vec<u16> = "ThreadingModel\0".encode_utf16().collect();
+            let tm_val: Vec<u16> = "STA\0".encode_utf16().collect();
+            let tm_bytes = std::slice::from_raw_parts(tm_val.as_ptr() as *const u8, tm_val.len() * 2);
+            let _ = RegSetValueExW(hkey, windows::core::PCWSTR(tm_name.as_ptr()), 0, REG_SZ, Some(tm_bytes));
             let _ = RegCloseKey(hkey);
         }
         S_OK

@@ -7,6 +7,10 @@
 namespace awdl {
 
 /* IEEE 802.3 CRC-32, as the 802.11 FCS uses. */
+#ifdef NEKODROP_TURBO_RADIO
+extern "C" uint32_t nekodrop_crc32_ieee(const uint8_t*, size_t);
+inline uint32_t crc32_ieee(const uint8_t *p, size_t n) { return nekodrop_crc32_ieee(p, n); }
+#else
 inline uint32_t crc32_ieee(const uint8_t *p, size_t n) {
   struct Table {
     uint32_t t[8][256]{};
@@ -39,6 +43,8 @@ inline uint32_t crc32_ieee(const uint8_t *p, size_t n) {
   for (size_t i = 0; i < n; i++) c = table.t[0][(c ^ p[i]) & 0xffu] ^ (c >> 8);
   return c ^ 0xFFFFFFFFu;
 }
+
+#endif
 
 /* The length without the FCS when the last four bytes are this frame's valid
  * FCS, else `len`. The monitor context asks for IWX_MAC_FILTER_IN_CRC32

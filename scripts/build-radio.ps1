@@ -2,7 +2,7 @@
 # default, -Clang for clang-cl), copies the firmware of every card it knows
 # (iwxradio/src/cards.h: Qu/QuZ hr+jf, cc, so, ty, Bz FM/HR, with their PNVMs)
 # beside it and runs the self-test.
-param([switch]$Clang)
+param([switch]$Clang, [switch]$RustBeta)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\toolchain.ps1"
 $repo = Split-Path $PSScriptRoot -Parent
@@ -13,7 +13,8 @@ if ($Clang) {
   $compiler = $tools.ClangCl
 }
 $build = "$repo\build\iwxradio"
-& $tools.CMake -S "$repo\iwxradio" -B $build -G Ninja "-DCMAKE_MAKE_PROGRAM=$($tools.Ninja)" `
+$turboRadio = if ($RustBeta) { "ON" } else { "OFF" }
+& $tools.CMake "-DNEKODROP_TURBO_RADIO=$turboRadio" -S "$repo\iwxradio" -B $build -G Ninja "-DCMAKE_MAKE_PROGRAM=$($tools.Ninja)" `
   "-DCMAKE_CXX_COMPILER=$compiler" -DCMAKE_BUILD_TYPE=Release
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed ($LASTEXITCODE)" }
 & $tools.CMake --build $build

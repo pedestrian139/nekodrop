@@ -27,3 +27,19 @@ add_executable(iwx_selftest tests/selftest.cpp src/fw.cpp src/plat_win.cpp src/c
 target_link_libraries(iwx_selftest PRIVATE bcrypt)
 target_compile_definitions(iwx_selftest PRIVATE ${IWX_DEFS})
 target_compile_options(iwx_selftest PRIVATE ${IWX_OPTS})
+
+option(NEKODROP_TURBO_RADIO "Use native Rust FCS on the Intel AWDL receive path" OFF)
+if(NEKODROP_TURBO_RADIO)
+  find_program(RUSTC rustc REQUIRED)
+  set(FCS "${CMAKE_CURRENT_BINARY_DIR}/rust-fcs.obj")
+  add_custom_command(OUTPUT "${FCS}" COMMAND "${RUSTC}" --crate-type=lib --edition=2021
+    -C opt-level=3 -C panic=abort --emit=obj -o "${FCS}" "${CMAKE_CURRENT_SOURCE_DIR}/../rust/radio/fcs.rs"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../rust/radio/fcs.rs" VERBATIM)
+  add_custom_target(rust_fcs DEPENDS "${FCS}")
+  set_source_files_properties("${FCS}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+  foreach(exe winawdl_radio iwx_selftest)
+    add_dependencies(${exe} rust_fcs)
+    target_compile_definitions(${exe} PRIVATE NEKODROP_TURBO_RADIO=1)
+    target_sources(${exe} PRIVATE "${FCS}")
+  endforeach()
+endif()

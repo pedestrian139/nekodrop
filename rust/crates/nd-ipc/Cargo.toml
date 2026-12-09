@@ -1,0 +1,17 @@
+[package]
+name = "nd-ipc"
+description = "Binary postcard IPC over Windows Named Pipes and lock-free Shared Memory rings for NekoDrop Turbo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nd-bus = { path = "../nd-bus" }
+tokio.workspace = true
+serde.workspace = true
+postcard.workspace = true
+log.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

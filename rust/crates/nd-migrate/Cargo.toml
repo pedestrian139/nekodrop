@@ -1,0 +1,11 @@
+[package]
+name = "nd-migrate"
+description = "Idempotent Legacy v1/v2 -> Turbo v3 config, history, theme, and identity migration for NekoDrop."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

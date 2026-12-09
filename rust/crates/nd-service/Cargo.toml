@@ -1,6 +1,6 @@
 [package]
 name = "nd-service"
-description = "NekoDrop Turbo: the Windows SYSTEM service NekoDropService (card catalog, card ownership, radio supervision, Wi-Fi manager, control pipe), ported from app/service (C#)."
+description = "NekoDrop Turbo: unified SYSTEM daemon (nekod.exe) integrating protocols, OWL, netstack, radios, relay, plugins, and nd-ipc."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,37 +11,33 @@ name = "nd_service"
 path = "src/lib.rs"
 
 [[bin]]
-name = "nekodrop-service"
+name = "nekod"
 path = "src/main.rs"
 
+[[bin]]
+name = "nekodrop-service"
+path = "src/bin/nekodrop_service.rs"
+
 [dependencies]
-serde.workspace = true
-serde_json.workspace = true
-regex.workspace = true
-libc.workspace = true
-roxmltree = "0.20"
-sha2 = "0.10"
+nd-core = { path = "../nd-core" }
+nd-bus = { path = "../nd-bus" }
+nd-ipc = { path = "../nd-ipc" }
+nd-migrate = { path = "../nd-migrate" }
+nd-airdrop = { path = "../nd-airdrop" }
+nd-owl = { path = "../nd-owl" }
+nd-netstack = { path = "../nd-netstack" }
+nd-localsend = { path = "../nd-localsend" }
+nd-mta = { path = "../nd-mta" }
+nd-xiaomi = { path = "../nd-xiaomi" }
+nd-quickshare = { path = "../nd-quickshare" }
+nd-huawei = { path = "../nd-huawei" }
+nd-radio-intel = { path = "../nd-radio-intel" }
+nd-radio-mt = { path = "../nd-radio-mt" }
+nd-radio-realtek = { path = "../nd-radio-realtek" }
+tokio.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.58", features = [
+windows = { workspace = true, features = [
   "Win32_Foundation",
-  "Win32_Security",
-  "Win32_Security_Authorization",
-  "Win32_Security_Cryptography",
-  "Win32_Storage_FileSystem",
-  "Win32_System_IO",
-  "Win32_System_Pipes",
   "Win32_System_Services",
-  "Win32_System_Threading",
-  "Win32_System_Registry",
-  "Win32_System_SystemInformation",
-  "Win32_System_RemoteDesktop",
-  "Win32_System_EventLog",
-  "Win32_System_Time",
-  "Win32_System_Diagnostics_Debug",
-  "Win32_Devices_DeviceAndDriverInstallation",
-  "Win32_NetworkManagement_WiFi",
-  "Win32_NetworkManagement_IpHelper",
-  "Win32_NetworkManagement_Ndis",
-  "Win32_Networking_WinSock",
 ] }

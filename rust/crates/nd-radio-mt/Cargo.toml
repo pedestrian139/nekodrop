@@ -1,0 +1,19 @@
+[package]
+name = "nd-radio-mt"
+description = "NekoDrop Turbo: MediaTek MT7902/MT7925/MT7927/MT7921/MT7922 Connac2/Connac3 user-mode radio HAL."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nekodrop-radio-mt"
+path = "src/bin/nekodrop-radio-mt.rs"
+
+[[bin]]
+name = "nekodrop-radio-mtk"
+path = "src/bin/nekodrop-radio-mtk.rs"
+
+[dependencies]
+nd-bus = { path = "../nd-bus" }
+tokio.workspace = true

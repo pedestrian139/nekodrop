@@ -28,10 +28,17 @@ regex = "1"
 unicode-normalization = "0.1"
 log = "0.4"
 uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+crc32fast = "1"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+aes-gcm = "0.10"
+hmac = "0.12"
+p256 = { version = "0.13", features = ["ecdh", "pkcs8"] }
 hex = "0.4"
 base64 = "0.22"
 libc = "0.2"
-windows = { version = "0.58", features = ["Devices_Bluetooth_Advertisement", "Devices_Bluetooth", "Foundation", "Foundation_Collections", "Storage_Streams", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Memory", "Win32_System_Pipes"] }
+windows = { version = "0.58", features = ["Devices_Bluetooth_Advertisement", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Bluetooth", "Foundation", "Foundation_Collections", "Storage_Streams", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_Services", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry"] }
 
 [profile.release]
 opt-level = 3

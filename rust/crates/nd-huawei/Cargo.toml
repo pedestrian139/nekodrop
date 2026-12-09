@@ -1,0 +1,19 @@
+[package]
+name = "nd-huawei"
+description = "Native Huawei Share (UDP 5684 CoAP discovery + 0xBABEFACE/AES-GCM/DFile TCP 38790-38819) protocol for NekoDrop Turbo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nd-core = { path = "../nd-core" }
+nd-bus = { path = "../nd-bus" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+aes.workspace = true
+aes-gcm.workspace = true
+hex.workspace = true
+rand.workspace = true

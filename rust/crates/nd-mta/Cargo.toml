@@ -1,0 +1,28 @@
+[package]
+name = "nd-mta"
+description = "Native Mutual Transmission Alliance (MTA v2: OPPO / OnePlus / realme) protocol for NekoDrop Turbo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nd-core = { path = "../nd-core" }
+nd-bus = { path = "../nd-bus" }
+tokio.workspace = true
+tokio-rustls.workspace = true
+rustls.workspace = true
+rcgen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crc32fast.workspace = true
+aes.workspace = true
+cbc.workspace = true
+p256.workspace = true
+base64.workspace = true
+hex.workspace = true
+rand.workspace = true
+sha2.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

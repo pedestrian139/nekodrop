@@ -1,0 +1,20 @@
+[package]
+name = "nd-localsend"
+description = "Native LocalSend v2.1 protocol (UDP multicast 224.0.0.167:53317 + HTTPS/HTTP transfer) for NekoDrop Turbo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nd-core = { path = "../nd-core" }
+nd-bus = { path = "../nd-bus" }
+tokio.workspace = true
+tokio-rustls.workspace = true
+rustls.workspace = true
+rcgen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true

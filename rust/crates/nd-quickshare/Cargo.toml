@@ -1,0 +1,22 @@
+[package]
+name = "nd-quickshare"
+description = "Native Google Quick Share (Nearby _FC9F5ED42C8A._tcp + UKEY2/D2D + TCP 53318) protocol for NekoDrop Turbo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nd-core = { path = "../nd-core" }
+nd-bus = { path = "../nd-bus" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+aes.workspace = true
+cbc.workspace = true
+p256.workspace = true
+base64.workspace = true
+hex.workspace = true
+rand.workspace = true

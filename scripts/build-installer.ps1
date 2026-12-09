@@ -4,8 +4,8 @@
 #             nekodrop-radio-rtw89.exe (RTL8922AE) + Realtek firmware,
 #             nekodrop-radio-mt.exe (MT7902) + nekodrop-radio-mtk.exe (MT7922/MT7921) + MediaTek firmware
 #   awdl\     awdld.exe (winawdl's AWDL daemon, OWL) + wintun.dll
-#   airdrop\  winawdl's AirDrop engine (Python, MIT)
-#   python\   the Python embeddable distribution
+#   nekodrop-airdrop.exe  native Rust AirDrop engine (nd-airdrop, GPL-2.0)
+#   python\   the Python embeddable distribution (Quick Share / Huawei Share until migrated)
 #   driver\   the register-proxy UMDF driver package (signed on the target PC)
 #   nekodrop.exe (client), NekoDropService.exe (service), install/uninstall scripts
 # -Offline skips the downloads (Python embeddable, TAP-Windows) and uses what
@@ -58,17 +58,10 @@ Copy-Item "$mtkBuild\firmware\WIFI_MT7922_patch_mcu_1_1_hdr.bin", "$mtkBuild\fir
 New-Item -ItemType Directory -Force "$stage\awdl" | Out-Null
 Copy-Item "$repo\third_party\winawdl\build\awdl\awdld.exe", "$repo\third_party\winawdl\deps\wintun\wintun.dll" "$stage\awdl\"
 
-'airdrop engine'
-New-Item -ItemType Directory -Force "$stage\airdrop" | Out-Null
-Copy-Item "$repo\third_party\winawdl\airdrop\*.py", "$repo\third_party\winawdl\airdrop\LICENSE" "$stage\airdrop\"
-# nekodrop's Apple ID identity for the engine (Contacts Only), hooked in by patch-engine.py.
-Copy-Item "$repo\installer\nekodrop_identity.py" "$stage\airdrop\"
-& python -I "$PSScriptRoot\patch-engine.py" "$stage\airdrop"
-if ($LASTEXITCODE -ne 0) { throw 'engine patch failed' }
-# sender.py looks for the Bluetooth beacon script in ..\scripts beside its own folder.
-New-Item -ItemType Directory -Force "$stage\scripts" | Out-Null
-# nekodrop's copy (#22): leaves the install folder and exits with the engine.
-Copy-Item "$repo\installer\airdrop-beacon.ps1" "$stage\scripts\"
+'airdrop engine (Rust nd-airdrop)'
+cargo build --release --manifest-path "$repo\rust\Cargo.toml" -p nd-airdrop
+if ($LASTEXITCODE -ne 0) { throw 'nd-airdrop build failed' }
+Copy-Item "$repo\rust\target\release\nekodrop-airdrop.exe" "$stage\nekodrop-airdrop.exe"
 
 'apple id sign-in (Contacts Only)'
 # WirDrop's appleid.exe (64-bit) and appleid-anisette.exe (32-bit, it loads iCloud's
@@ -179,7 +172,7 @@ Copy-Item "$repo\installer\install.ps1", "$repo\installer\uninstall.ps1", "$repo
           "$repo\installer\report.ps1", "$repo\installer\report.cmd" $stage
 # uninstall.ps1 and setup-tap.ps1 have no self-test: parse them (and the rest)
 # under Windows PowerShell 5.1 so a syntax error fails the build (#22).
-foreach ($script in 'install.ps1', 'uninstall.ps1', 'setup-tap.ps1', 'restore.ps1', 'report.ps1', 'scripts\airdrop-beacon.ps1') {
+foreach ($script in 'install.ps1', 'uninstall.ps1', 'setup-tap.ps1', 'restore.ps1', 'report.ps1') {
   & powershell.exe -NoProfile -Command "`$e = `$null; [void][Management.Automation.Language.Parser]::ParseFile('$stage\$script', [ref]`$null, [ref]`$e); if (`$e) { `$e | ForEach-Object { `$_.ToString() }; exit 1 }"
   if ($LASTEXITCODE -ne 0) { throw "$script does not parse" }
 }
@@ -209,10 +202,7 @@ if (Test-Path $py) {
                       '_zoneinfo.pyd', '_msi.pyd', 'winsound.pyd') {
     Remove-Item (Join-Path "$stage\python" $unused) -Force -ErrorAction SilentlyContinue
   }
-  # The embeddable distribution's ._pth fixes sys.path: list the engine's folder
-  # there, since its modules import each other.
   $pth = Get-ChildItem "$stage\python" -Filter 'python*._pth' | Select-Object -First 1
-  Add-Content $pth.FullName '..\airdrop'
   & "$PSScriptRoot\stage-quickshare.ps1" -Stage $stage -Downloads $downloads -Offline:$Offline
   & "$PSScriptRoot\stage-huawei.ps1" -Stage $stage -Downloads $downloads -Offline:$Offline
 } else { '  (no Python embeddable: the client falls back to a Python on PATH)' }
@@ -230,7 +220,6 @@ Copy-Item "$repo\third_party\ForbiddenItlwm\LICENSE" "$stage\licenses\ForbiddenI
 Copy-Item "$repo\third_party\ForbiddenItlwm\iwlwifi-firmware-license" "$stage\licenses\iwlwifi-firmware.txt"
 Copy-Item "$repo\third_party\winawdl\LICENSE" "$stage\licenses\winawdl-MIT.txt"
 Copy-Item "$repo\third_party\winawdl\awdl\LICENSE" "$stage\licenses\awdld-GPL-3.0.txt"
-Copy-Item "$repo\third_party\winawdl\airdrop\LICENSE" "$stage\licenses\airdrop-engine-MIT.txt"
 Copy-Item "$repo\LICENSE" "$stage\licenses\nekodrop-GPL-2.0.txt"
 Copy-Item "$rtw89Build\firmware\LICENCE.rtlwifi_firmware.txt" "$stage\licenses\rtlwifi-firmware.txt"
 Copy-Item "$mtBuild\firmware\LICENCE.mediatek" "$stage\licenses\mediatek-firmware.txt"

@@ -34,6 +34,7 @@ pub fn default_keys_dir() -> PathBuf {
     base.join("winawdl").join("keys")
 }
 
+#[allow(deprecated)]
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
@@ -52,13 +53,10 @@ pub fn self_signed(keys_dir: &Path) -> Result<Chain, IdentityError> {
         log::warn!("the stored self-signed certificate cannot be read; making a new one");
     }
     std::fs::create_dir_all(keys_dir).map_err(|e| IdentityError(format!("{}: {e}", keys_dir.display())))?;
-    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
-    let mut rng = rand::thread_rng();
-    let key = rsa::RsaPrivateKey::new(&mut rng, 2048).map_err(|e| IdentityError(e.to_string()))?;
-    let der = key.to_pkcs8_der().map_err(|e| IdentityError(e.to_string()))?;
-    let pem = key.to_pkcs8_pem(LineEnding::LF).map_err(|e| IdentityError(e.to_string()))?;
-    let pkcs8 = PrivatePkcs8KeyDer::from(der.as_bytes().to_vec());
+    let (der_bytes, pem) = generate_keypair_pkcs8()?;
+    let pkcs8 = PrivatePkcs8KeyDer::from(der_bytes);
     let kp = rcgen::KeyPair::from_pkcs8_der_and_sign_algo(&pkcs8, &rcgen::PKCS_RSA_SHA256)
+        .or_else(|_| rcgen::KeyPair::from_pkcs8_der_and_sign_algo(&pkcs8, &rcgen::PKCS_ECDSA_P256_SHA256))
         .map_err(|e| IdentityError(e.to_string()))?;
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).map_err(|e| IdentityError(e.to_string()))?;
     params.distinguished_name.push(rcgen::DnType::CommonName, "AirDrop receiver");
@@ -66,6 +64,149 @@ pub fn self_signed(keys_dir: &Path) -> Result<Chain, IdentityError> {
     std::fs::write(&cert_path, cert.pem()).map_err(|e| IdentityError(e.to_string()))?;
     std::fs::write(&key_path, pem.as_bytes()).map_err(|e| IdentityError(e.to_string()))?;
     Ok((vec![cert.der().clone()], PrivateKeyDer::Pkcs8(pkcs8)))
+}
+
+#[cfg(windows)]
+fn generate_keypair_pkcs8() -> Result<(Vec<u8>, String), IdentityError> {
+    use base64::Engine;
+    use windows::Win32::Security::Cryptography::{
+        BCryptCloseAlgorithmProvider, BCryptDestroyKey, BCryptExportKey, BCryptFinalizeKeyPair,
+        BCryptGenerateKeyPair, BCryptOpenAlgorithmProvider, BCRYPT_ALG_HANDLE, BCRYPT_KEY_HANDLE,
+        BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS, BCRYPT_RSAFULLPRIVATE_BLOB, BCRYPT_RSA_ALGORITHM,
+    };
+
+    struct AlgGuard(BCRYPT_ALG_HANDLE);
+    impl Drop for AlgGuard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = BCryptCloseAlgorithmProvider(self.0, 0);
+            }
+        }
+    }
+    struct KeyGuard(BCRYPT_KEY_HANDLE);
+    impl Drop for KeyGuard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = BCryptDestroyKey(self.0);
+            }
+        }
+    }
+
+    let mut alg = BCRYPT_ALG_HANDLE::default();
+    unsafe { BCryptOpenAlgorithmProvider(&mut alg, BCRYPT_RSA_ALGORITHM, None, BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0)) }
+        .ok()
+        .map_err(|e| IdentityError(format!("BCryptOpenAlgorithmProvider: {e}")))?;
+    let _alg_guard = AlgGuard(alg);
+
+    let mut key = BCRYPT_KEY_HANDLE::default();
+    unsafe { BCryptGenerateKeyPair(alg, &mut key, 2048, 0) }
+        .ok()
+        .map_err(|e| IdentityError(format!("BCryptGenerateKeyPair: {e}")))?;
+    let _key_guard = KeyGuard(key);
+
+    unsafe { BCryptFinalizeKeyPair(key, 0) }
+        .ok()
+        .map_err(|e| IdentityError(format!("BCryptFinalizeKeyPair: {e}")))?;
+
+    let mut blob_len = 0u32;
+    unsafe { BCryptExportKey(key, None, BCRYPT_RSAFULLPRIVATE_BLOB, None, &mut blob_len, 0) }
+        .ok()
+        .map_err(|e| IdentityError(format!("BCryptExportKey size: {e}")))?;
+
+    let mut blob = vec![0u8; blob_len as usize];
+    unsafe { BCryptExportKey(key, None, BCRYPT_RSAFULLPRIVATE_BLOB, Some(&mut blob), &mut blob_len, 0) }
+        .ok()
+        .map_err(|e| IdentityError(format!("BCryptExportKey: {e}")))?;
+    blob.truncate(blob_len as usize);
+
+    if blob.len() < 24 {
+        return Err(IdentityError("short RSA key blob".into()));
+    }
+    let u32_le = |off: usize| u32::from_le_bytes(blob[off..off + 4].try_into().unwrap()) as usize;
+    let cb_pub_exp = u32_le(8);
+    let cb_mod = u32_le(12);
+    let cb_p1 = u32_le(16);
+    let cb_p2 = u32_le(20);
+
+    let mut off = 24;
+    let take = |off: &mut usize, len: usize| -> Result<&[u8], IdentityError> {
+        let end = off.checked_add(len).filter(|&e| e <= blob.len()).ok_or_else(|| IdentityError("truncated RSA key blob".into()))?;
+        let slice = &blob[*off..end];
+        *off = end;
+        Ok(slice)
+    };
+    let e = take(&mut off, cb_pub_exp)?;
+    let n = take(&mut off, cb_mod)?;
+    let p = take(&mut off, cb_p1)?;
+    let q = take(&mut off, cb_p2)?;
+    let dp = take(&mut off, cb_p1)?;
+    let dq = take(&mut off, cb_p2)?;
+    let qinv = take(&mut off, cb_p1)?;
+    let d = take(&mut off, cb_mod)?;
+
+    let mut pkcs1_body = Vec::with_capacity(1400);
+    der_integer(&mut pkcs1_body, &[0]);
+    for int_bytes in [n, e, d, p, q, dp, dq, qinv] {
+        der_integer(&mut pkcs1_body, int_bytes);
+    }
+    let pkcs1 = der_tlv(0x30, &pkcs1_body);
+
+    // AlgorithmIdentifier: SEQUENCE { OID 1.2.840.113549.1.1.1 (rsaEncryption), NULL }
+    const RSA_ALG_ID: &[u8] = &[
+        0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
+    ];
+    let mut pkcs8_body = Vec::with_capacity(pkcs1.len() + 32);
+    der_integer(&mut pkcs8_body, &[0]);
+    pkcs8_body.extend_from_slice(RSA_ALG_ID);
+    pkcs8_body.extend_from_slice(&der_tlv(0x04, &pkcs1));
+    let pkcs8 = der_tlv(0x30, &pkcs8_body);
+
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&pkcs8);
+    let mut pem = String::from("-----BEGIN PRIVATE KEY-----\n");
+    for chunk in b64.as_bytes().chunks(64) {
+        pem.push_str(std::str::from_utf8(chunk).unwrap());
+        pem.push('\n');
+    }
+    pem.push_str("-----END PRIVATE KEY-----\n");
+    Ok((pkcs8, pem))
+}
+
+#[cfg(not(windows))]
+fn generate_keypair_pkcs8() -> Result<(Vec<u8>, String), IdentityError> {
+    let kp = rcgen::KeyPair::generate().map_err(|e| IdentityError(e.to_string()))?;
+    Ok((kp.serialize_der(), kp.serialize_pem()))
+}
+
+fn der_len(out: &mut Vec<u8>, len: usize) {
+    if len < 0x80 {
+        out.push(len as u8);
+    } else {
+        let be = len.to_be_bytes();
+        let first = be.iter().position(|&b| b != 0).unwrap_or(be.len() - 1);
+        let slice = &be[first..];
+        out.push(0x80 | (slice.len() as u8));
+        out.extend_from_slice(slice);
+    }
+}
+
+fn der_tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + body.len());
+    out.push(tag);
+    der_len(&mut out, body.len());
+    out.extend_from_slice(body);
+    out
+}
+
+fn der_integer(out: &mut Vec<u8>, bytes: &[u8]) {
+    let first = bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len().saturating_sub(1));
+    let trimmed = if bytes.is_empty() { &[0u8][..] } else { &bytes[first..] };
+    let pad = (trimmed[0] & 0x80 != 0) as usize;
+    out.push(0x02);
+    der_len(out, trimmed.len() + pad);
+    if pad == 1 {
+        out.push(0x00);
+    }
+    out.extend_from_slice(trimmed);
 }
 
 fn load_pem(cert: &Path, key: &Path) -> Result<Chain, IdentityError> {
@@ -269,7 +410,25 @@ impl ServerCertVerifier for AcceptAny {
     fn verify_tls13_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
         Ok(HandshakeSignatureValid::assertion())
     }
+    #[allow(deprecated)]
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn self_signed_round_trip() {
+        let dir = std::env::temp_dir().join(format!("nd-id-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (certs1, _) = self_signed(&dir).unwrap();
+        assert_eq!(certs1.len(), 1);
+        let (certs2, _) = load_pem(&dir.join(CERTIFICATE), &dir.join(KEY)).unwrap();
+        assert_eq!(certs1, certs2);
+        assert!(server_config(&dir).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

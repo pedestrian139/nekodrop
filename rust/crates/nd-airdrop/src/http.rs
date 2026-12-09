@@ -98,8 +98,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Conn<S> {
             self.pos = 0;
         }
         let len = self.buf.len();
+        struct RestoreLen<'a>(&'a mut Vec<u8>, usize);
+        impl Drop for RestoreLen<'_> {
+            fn drop(&mut self) {
+                self.0.truncate(self.1);
+            }
+        }
         self.buf.resize(len + READ_CHUNK, 0);
-        let r = self.io.read(&mut self.buf[len..]).await;
+        let guard = RestoreLen(&mut self.buf, len);
+        let r = self.io.read(&mut guard.0[len..]).await;
+        std::mem::forget(guard);
         match r {
             Ok(n) => {
                 self.buf.truncate(len + n);

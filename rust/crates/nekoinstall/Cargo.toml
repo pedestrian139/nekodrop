@@ -1,0 +1,29 @@
+[package]
+name = "nekoinstall"
+description = "NekoDrop Turbo: single-file zstd self-extracting installer, legacy v1/v2 in-place upgrader, and clean uninstaller."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nekoinstall"
+path = "src/bin/nekoinstall.rs"
+
+[[bin]]
+name = "nekoinstall-pack"
+path = "src/bin/nekoinstall_pack.rs"
+
+[dependencies]
+nd-migrate = { path = "../nd-migrate" }
+nd-themes = { path = "../nd-themes" }
+postcard.workspace = true
+serde.workspace = true
+sha2.workspace = true
+zstd.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_Registry",
+] }

@@ -2,6 +2,7 @@
 //! Core `ServiceDaemon` coordinating EventBus, all 6 protocols, RelayGraph, PluginHost, Radio HAL, and nd-ipc.
 
 use crate::airdrop_proto::AirDropProtocol;
+use crate::supervisor::HardwareSupervisor;
 use nd_bus::bus::{BusCommand, BusEvent, EventBus};
 use nd_bus::plugin::PluginHost;
 use nd_bus::protocol::{Protocol, ProtocolSettings};
@@ -21,9 +22,11 @@ use tokio::sync::{mpsc, watch, Mutex};
 
 pub struct DaemonOptions {
     pub pipe_name: String,
+    pub install_dir: PathBuf,
     pub program_data_dir: PathBuf,
     pub local_app_data_dir: PathBuf,
     pub bind_ephemeral_ports: bool,
+    pub enable_legacy_pipe: bool,
 }
 
 impl Default for DaemonOptions {
@@ -34,11 +37,17 @@ impl Default for DaemonOptions {
         let lad = std::env::var_os("LOCALAPPDATA")
             .map(|p| PathBuf::from(p).join("nekodrop"))
             .unwrap_or_else(|| PathBuf::from(r"C:\Users\Public\nekodrop"));
+        let inst = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .unwrap_or_else(|| PathBuf::from(r"C:\Program Files\nekodrop"));
         Self {
             pipe_name: DEFAULT_PIPE_NAME.to_string(),
+            install_dir: inst,
             program_data_dir: pd,
             local_app_data_dir: lad,
             bind_ephemeral_ports: false,
+            enable_legacy_pipe: true,
         }
     }
 }
@@ -48,6 +57,7 @@ pub struct ServiceDaemon {
     pub protocols: Vec<Arc<dyn Protocol>>,
     pub relay: Arc<RelayGraph>,
     pub plugins: PluginHost,
+    pub supervisor: Arc<HardwareSupervisor>,
     pub snapshot: Arc<StdMutex<DaemonSnapshot>>,
     cmd_rx: Mutex<Option<mpsc::Receiver<BusCommand>>>,
 }
@@ -86,6 +96,11 @@ impl ServiceDaemon {
 
         let protocols = vec![airdrop, localsend, mta, xiaomi, quickshare, huawei];
 
+        let supervisor = HardwareSupervisor::new(
+            opts.install_dir.clone(),
+            opts.program_data_dir.clone(),
+            bus.clone(),
+        );
         let initial_snap = DaemonSnapshot {
             version: nd_migrate::TURBO_VERSION.to_string(),
             radio: RadioStatus {
@@ -111,6 +126,7 @@ impl ServiceDaemon {
             protocols,
             relay,
             plugins: PluginHost::new(),
+            supervisor,
             snapshot: Arc::new(StdMutex::new(initial_snap)),
             cmd_rx: Mutex::new(Some(cmd_rx)),
         })
@@ -150,6 +166,17 @@ impl ServiceDaemon {
         tokio::spawn(async move {
             let _ = pipe.run(pipe_stop).await;
         });
+
+        #[cfg(windows)]
+        if opts.enable_legacy_pipe {
+            let sup = Arc::clone(&self.supervisor);
+            let bus_l = self.bus.clone();
+            let l_stop = stop.clone();
+            tokio::spawn(async move {
+                crate::supervisor::run_legacy_pipe(sup, bus_l, l_stop).await;
+            });
+        }
+        let _ = self.supervisor.start_radio_if_present().await;
 
         // Mirror Peer / PeerGone / Radio updates into DaemonSnapshot
         let snap_upd = Arc::clone(&self.snapshot);
@@ -196,6 +223,7 @@ impl ServiceDaemon {
             }
         }
 
+        self.supervisor.stop_all().await;
         self.plugins.stop_all().await;
         for p in &self.protocols {
             p.stop().await;
@@ -273,9 +301,11 @@ mod tests {
 
         let opts = DaemonOptions {
             pipe_name: format!(r"\\.\pipe\nekodrop-turbo-test-{}", std::process::id()),
+            install_dir: tmp.join("inst"),
             program_data_dir: tmp.join("prog"),
             local_app_data_dir: tmp.join("local"),
             bind_ephemeral_ports: true,
+            enable_legacy_pipe: false,
         };
 
         let daemon = ServiceDaemon::new(&opts);
@@ -283,9 +313,11 @@ mod tests {
         let d_run = Arc::clone(&daemon);
         let opts_clone = DaemonOptions {
             pipe_name: opts.pipe_name.clone(),
+            install_dir: opts.install_dir.clone(),
             program_data_dir: opts.program_data_dir.clone(),
             local_app_data_dir: opts.local_app_data_dir.clone(),
             bind_ephemeral_ports: true,
+            enable_legacy_pipe: false,
         };
         let save_dir = tmp.join("rx");
         std::fs::create_dir_all(&save_dir).unwrap();

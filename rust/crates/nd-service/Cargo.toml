@@ -14,10 +14,6 @@ path = "src/lib.rs"
 name = "nekod"
 path = "src/main.rs"
 
-[[bin]]
-name = "nekodrop-service"
-path = "src/bin/nekodrop_service.rs"
-
 [dependencies]
 nd-core = { path = "../nd-core" }
 nd-bus = { path = "../nd-bus" }
@@ -35,9 +31,12 @@ nd-radio-intel = { path = "../nd-radio-intel" }
 nd-radio-mt = { path = "../nd-radio-mt" }
 nd-radio-realtek = { path = "../nd-radio-realtek" }
 tokio.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_System_Services",
+  "Win32_System_Registry",
+  "Win32_Devices_DeviceAndDriverInstallation",
 ] }

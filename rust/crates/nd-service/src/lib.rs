@@ -4,6 +4,8 @@
 pub mod airdrop_proto;
 pub mod catalog;
 pub mod daemon;
+pub mod hw;
+pub mod supervisor;
 
 use daemon::{DaemonOptions, ServiceDaemon};
 use nd_bus::protocol::ProtocolSettings;
@@ -46,18 +48,33 @@ pub fn run_cli(args: &[String]) -> i32 {
     }
 
     if args.iter().any(|a| a == "--give-back") {
-        println!("nekod: card hand-back complete");
-        return 0;
+        let opts = DaemonOptions::default();
+        return supervisor::run_give_back(&opts.install_dir);
     }
 
     if args.iter().any(|a| a == "--status") {
         let opts = DaemonOptions::default();
+        let cards = hw::detect_wifi_cards();
+        let cfg = hw::load_service_config(&opts.program_data_dir);
         println!(
-            "nekod status: pipe={}, program_data={}, profiles={}",
+            "nekod status: pipe={}, program_data={}, profiles={}, mode={}, ch={}",
             opts.pipe_name,
             opts.program_data_dir.display(),
-            catalog::total_profile_count()
+            catalog::total_profile_count(),
+            cfg.mode,
+            cfg.start_channel,
         );
+        if cards.is_empty() {
+            println!("card: none found");
+        } else {
+            for c in cards {
+                let fam = c.matched.as_ref().map(|m| m.family_name.as_str()).unwrap_or("Unknown");
+                println!(
+                    "card: {}\n  desc: {}\n  driver service: {}, taken by nekodrop: {}, profile: {}",
+                    c.instance_id, c.description, c.service, c.bound_to_proxy, fam
+                );
+            }
+        }
         return 0;
     }
 

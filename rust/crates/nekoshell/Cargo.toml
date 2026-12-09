@@ -1,0 +1,20 @@
+[package]
+name = "nekoshell"
+description = "NekoDrop Turbo Windows Explorer COM IExplorerCommand extension (nekoshell.dll)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "nekoshell"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_Registry",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Com",
+] }

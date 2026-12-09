@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>nekodrop Turbo</title>
+<style id="nd-theme-vars">
+:root {
+  --nd-window: #EEF2F8;
+  --nd-card: #FFFFFFCC;
+  --nd-text: #1D1D1F;
+  --nd-text2: #515154;
+  --nd-accent: #007AFF;
+  --nd-on-accent: #FFFFFF;
+  --nd-border: rgba(0, 0, 0, 0.12);
+  --nd-radar-bg: radial-gradient(circle at 50% 45%, #FAFFFFFF, #DAE6F4FF);
+  --nd-card-radius: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --nd-window: #1C1C1E;
+    --nd-card: rgba(44, 44, 46, 0.72);
+    --nd-text: #F5F5F7;
+    --nd-text2: #AEAEB2;
+    --nd-accent: #0A84FF;
+    --nd-border: rgba(255, 255, 255, 0.14);
+    --nd-radar-bg: radial-gradient(circle at 50% 45%, #243A6EA8, #141C1C1E);
+  }
+}
+* { box-sizing: border-box; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; background: var(--nd-window); color: var(--nd-text); height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--nd-border); }
+nav { display: flex; gap: 8px; }
+button.tab { border: 1px solid var(--nd-border); background: var(--nd-card); color: var(--nd-text); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+button.tab.active { background: var(--nd-accent); color: var(--nd-on-accent); border-color: transparent; }
+main { flex: 1; padding: 16px; background: var(--nd-radar-bg); overflow: auto; }
+.panel { display: none; }
+.panel.active { display: grid; gap: 12px; }
+.card { background: var(--nd-card); border: 1px solid var(--nd-border); border-radius: var(--nd-card-radius); padding: 14px; backdrop-filter: blur(18px); }
+.radar { min-height: 260px; display: flex; align-items: center; justify-content: center; flex-direction: column; border-radius: 50%; border: 1px dashed var(--nd-border); max-width: 340px; margin: 12px auto; aspect-ratio: 1; }
+.badge { font-size: 12px; opacity: 0.75; }
+</style>
+</head>
+<body>
+<header>
+  <div><strong>nekodrop</strong> <span class="badge">Turbo v3</span></div>
+  <nav>
+    <button class="tab active" onclick="showTab('radar', this)">Radar</button>
+    <button class="tab" onclick="showTab('history', this)">History</button>
+    <button class="tab" onclick="showTab('relay', this)">Relay</button>
+    <button class="tab" onclick="showTab('plugins', this)">Plugins</button>
+    <button class="tab" onclick="showTab('settings', this)">Settings</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-radar" class="panel active">
+    <div class="radar"><div>Scanning AirDrop · MTA · Xiaomi · Quick Share · Huawei · LocalSend</div></div>
+    <div id="peers" class="card">No nearby devices yet</div>
+  </section>
+  <section id="tab-history" class="panel"><div class="card">Transfer history migrated from v2</div></section>
+  <section id="tab-relay" class="panel"><div class="card">Cross-protocol relay rules</div></section>
+  <section id="tab-plugins" class="panel"><div class="card">Plugin Store & Permissions (v1/v2)</div></section>
+  <section id="tab-settings" class="panel"><div class="card">Mode · Theme Engine (v1/v2 -> v3 CSS) · Identities preserved</div></section>
+</main>
+<script>
+function showTab(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('button.tab').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>

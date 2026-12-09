@@ -1,0 +1,12 @@
+[package]
+name = "nd-themes"
+description = "NekoDrop Turbo CSS design-token theme engine and automatic v1 JSON / v2 ZIP+XAML theme converter."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+flate2.workspace = true

@@ -821,6 +821,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nd-themes"
+version = "3.0.0-turbo.1"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nd-xiaomi"
 version = "3.0.0-turbo.1"
 dependencies = [
@@ -835,6 +844,48 @@ dependencies = [
  "serde_json",
  "sha2",
  "tokio",
+]
+
+[[package]]
+name = "nekodrop"
+version = "3.0.0-turbo.1"
+dependencies = [
+ "nd-bus",
+ "nd-ipc",
+ "tokio",
+ "windows",
+]
+
+[[package]]
+name = "nekoshell"
+version = "3.0.0-turbo.1"
+dependencies = [
+ "windows",
+]
+
+[[package]]
+name = "nekotray"
+version = "3.0.0-turbo.1"
+dependencies = [
+ "nd-bus",
+ "nd-ipc",
+ "nd-migrate",
+ "tokio",
+ "windows",
+]
+
+[[package]]
+name = "nekoui"
+version = "3.0.0-turbo.1"
+dependencies = [
+ "nd-bus",
+ "nd-ipc",
+ "nd-migrate",
+ "nd-themes",
+ "serde",
+ "serde_json",
+ "tokio",
+ "windows",
 ]
 
 [[package]]

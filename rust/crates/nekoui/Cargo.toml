@@ -1,0 +1,24 @@
+[package]
+name = "nekoui"
+description = "NekoDrop Turbo: on-demand WebView2 desktop UI (0 MB resident when closed), using nd-themes CSS tokens & nd-ipc."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nd-bus = { path = "../nd-bus" }
+nd-ipc = { path = "../nd-ipc" }
+nd-migrate = { path = "../nd-migrate" }
+nd-themes = { path = "../nd-themes" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Graphics_Gdi",
+] }

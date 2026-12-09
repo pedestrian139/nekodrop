@@ -1,0 +1,18 @@
+[package]
+name = "nekodrop"
+description = "NekoDrop Turbo compatibility launcher shim preserving legacy shortcuts, Start Menu links, --send, and URI actions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nd-bus = { path = "../nd-bus" }
+nd-ipc = { path = "../nd-ipc" }
+tokio.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_Registry",
+] }
